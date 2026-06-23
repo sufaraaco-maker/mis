@@ -72,7 +72,7 @@ async function generateThumbnail(absFilePath, relPath, mime) {
   if (!sharp) return null;
   try {
     const thumbRel = `.thumbs/${relPath}.jpg`;
-    const thumbAbs = `./data/uploads/${thumbRel}`;
+    const thumbAbs = `${DATA_DIR}/uploads/${thumbRel}`;
     fs.mkdirSync(path.dirname(thumbAbs), { recursive: true });
     await sharp(absFilePath).resize(320, 320, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 72 }).toFile(thumbAbs);
     return `/uploads/${thumbRel}`;
@@ -94,15 +94,18 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+
+// On Vercel use /tmp (writable), locally use ./data
+const DATA_DIR = process.env.VERCEL === '1' ? '/tmp/data' : './data';
 
 // Ensure data directory exists
-if (!fs.existsSync('./data')) {
-  fs.mkdirSync('./data', { recursive: true });
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-if (!fs.existsSync('./data/uploads')) {
-  fs.mkdirSync('./data/uploads', { recursive: true });
+if (!fs.existsSync(`${DATA_DIR}/uploads`)) {
+  fs.mkdirSync(`${DATA_DIR}/uploads`, { recursive: true });
 }
 
 // Sanitize a name so it is safe to use as a filesystem folder/file name.
@@ -121,10 +124,10 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const projectId = req.body.projectId;
     const folderId = req.body.folderId;
-    const dbLookup = new sqlite3.Database('./data/app.db');
+    const dbLookup = new sqlite3.Database(`${DATA_DIR}/app.db`);
 
     const finish = (relPath) => {
-      const folderPath = `./data/uploads/${relPath}`;
+      const folderPath = `${DATA_DIR}/uploads/${relPath}`;
       fs.mkdirSync(folderPath, { recursive: true });
       req.uploadRelPath = relPath;
       cb(null, folderPath);
@@ -149,7 +152,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     // Keep readable original names; avoid silent overwrites by adding a counter.
-    const dir = `./data/uploads/${req.uploadRelPath}`;
+    const dir = `${DATA_DIR}/uploads/${req.uploadRelPath}`;
     const ext = path.extname(file.originalname);
     const base = path.basename(file.originalname, ext);
     let candidate = file.originalname;
@@ -174,9 +177,9 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(express.static('public'));
-app.use('/uploads', express.static('data/uploads'));
+app.use('/uploads', express.static(`${DATA_DIR}/uploads`));
 
-const db = new sqlite3.Database('./data/app.db', (err) => {
+const db = new sqlite3.Database(`${DATA_DIR}/app.db`, (err) => {
   if (err) {
     console.error('❌ Database connection error:', err);
   } else {
@@ -1168,13 +1171,13 @@ app.get('/api/search', (req, res) => {
 // ---- Backups (admin only) ----
 function createBackup() {
   try {
-    const dir = './data/backups';
+    const dir = `${DATA_DIR}/backups`;
     fs.mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const name = `backup-${stamp}.zip`;
     const zip = new AdmZip();
-    if (fs.existsSync('./data/app.db')) zip.addLocalFile('./data/app.db');
-    if (fs.existsSync('./data/uploads')) zip.addLocalFolder('./data/uploads', 'uploads');
+    if (fs.existsSync(`${DATA_DIR}/app.db`)) zip.addLocalFile(`${DATA_DIR}/app.db`);
+    if (fs.existsSync(`${DATA_DIR}/uploads`)) zip.addLocalFolder(`${DATA_DIR}/uploads`, 'uploads');
     zip.writeZip(path.join(dir, name));
     // Keep only the 10 most recent backups.
     const files = fs.readdirSync(dir).filter(f => f.endsWith('.zip')).sort().reverse();
@@ -1194,7 +1197,7 @@ app.post('/api/backup', requireRole('admin'), (req, res) => {
 
 app.get('/api/backups', requireRole('admin'), (req, res) => {
   try {
-    const dir = './data/backups';
+    const dir = `${DATA_DIR}/backups`;
     if (!fs.existsSync(dir)) return res.json([]);
     const files = fs.readdirSync(dir).filter(f => f.endsWith('.zip')).sort().reverse().map(f => {
       const st = fs.statSync(path.join(dir, f));
@@ -1212,18 +1215,22 @@ app.get('/api/backups/:name', requireRole('admin'), (req, res) => {
 });
 
 // Automatic daily backup.
-setInterval(() => { createBackup(); }, 24 * 60 * 60 * 1000);
+// Run as a normal server locally; export for Vercel serverless
+if (process.env.VERCEL !== '1') {
+  setInterval(() => { createBackup(); }, 24 * 60 * 60 * 1000);
+  app.listen(PORT, () => {
+    console.log(`\n╔════════════════════════════════════════════════════════════╗`);
+    console.log(`║   نظام إدارة المشاريع والملفات - النسخة المحلية         ║`);
+    console.log(`║   File Manager System - Standalone Version                ║`);
+    console.log(`╚════════════════════════════════════════════════════════════╝\n`);
+    console.log(`🚀 Server running on: http://localhost:${PORT}`);
+    console.log(`📊 API available at: http://localhost:${PORT}/api\n`);
+    console.log(`📝 Default Admin Credentials:`);
+    console.log(`   Email: admin@example.com`);
+    console.log(`   Password: admin123\n`);
+    console.log(`⚠️  Important: Change the default password after first login!\n`);
+    console.log(`Press Ctrl+C to stop the server.\n`);
+  });
+}
 
-app.listen(PORT, () => {
-  console.log(`\n╔════════════════════════════════════════════════════════════╗`);
-  console.log(`║   نظام إدارة المشاريع والملفات - النسخة المحلية         ║`);
-  console.log(`║   File Manager System - Standalone Version                ║`);
-  console.log(`╚════════════════════════════════════════════════════════════╝\n`);
-  console.log(`🚀 Server running on: http://localhost:${PORT}`);
-  console.log(`📊 API available at: http://localhost:${PORT}/api\n`);
-  console.log(`📝 Default Admin Credentials:`);
-  console.log(`   Email: admin@example.com`);
-  console.log(`   Password: admin123\n`);
-  console.log(`⚠️  Important: Change the default password after first login!\n`);
-  console.log(`Press Ctrl+C to stop the server.\n`);
-});
+export default app;
