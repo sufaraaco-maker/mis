@@ -1,0 +1,29 @@
+{
+  "name": "file-manager-standalone",
+  "version": "1.0.0",
+  "description": "نظام إدارة المشاريع والملفات - نسخة محلية مستقلة",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "file-manager",
+    "projects"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "adm-zip": "^0.5.10",
+    "cors": "^2.8.5",
+    "docx": "^9.7.1",
+    "exceljs": "^4.3.0",
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "pdfkit": "^0.13.0",
+    "sharp": "^0.34.5",
+    "sqlite3": "^5.1.7",
+    "uuid": "^9.0.0"
+  }
+}
