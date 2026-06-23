@@ -97,7 +97,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // On Vercel use /tmp (writable), locally use ./data
-const DATA_DIR = process.env.VERCEL === '1' ? '/tmp/data' : './data';
+const DATA_DIR = process.env.VERCEL === '1' ? '/tmp/data' : path.join(__dirname, 'data');
 
 // Ensure data directory exists
 if (!fs.existsSync(DATA_DIR)) {
@@ -176,7 +176,7 @@ const upload = multer({
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(`${DATA_DIR}/uploads`));
 
 const db = new sqlite3.Database(`${DATA_DIR}/app.db`, (err) => {
